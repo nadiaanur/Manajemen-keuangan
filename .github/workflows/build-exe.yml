@@ -1,0 +1,73 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Compile Java sources and package JAR
+        shell: pwsh
+        run: |
+          $proj = "ManajemenKeuanganMahasiswa"
+          New-Item -ItemType Directory -Force -Path "$proj/build/classes" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$proj/dist-input" | Out-Null
+
+          # Collect all .java files
+          $sources = Get-ChildItem -Path "$proj/src" -Recurse -Filter *.java | ForEach-Object { $_.FullName }
+          $sources | Set-Content -Path "$proj/sources.txt" -Encoding UTF8
+
+          # Compile with all JARs in lib/
+          javac -encoding UTF-8 --release 11 -cp "$proj/lib/*" -d "$proj/build/classes" "@$proj/sources.txt"
+
+          # Copy resource files (fonts, etc.) from src/ to build/classes/
+          Get-ChildItem -Path "$proj/src" -Recurse -File | Where-Object { $_.Extension -ne ".java" } | ForEach-Object {
+            $rel = $_.FullName.Substring((Resolve-Path "$proj/src").Path.Length + 1)
+            $dest = Join-Path "$proj/build/classes" $rel
+            New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+            Copy-Item $_.FullName $dest -Force
+          }
+
+          # Create JAR
+          jar --create --file "$proj/dist-input/ManajemenKeuanganMahasiswa.jar" --main-class manajemenkeuangan.Main -C "$proj/build/classes" .
+
+          # Copy dependency JARs
+          Copy-Item "$proj/lib/*.jar" "$proj/dist-input/" -Force
+
+      - name: Build .exe with jpackage
+        shell: pwsh
+        run: |
+          $proj = "ManajemenKeuanganMahasiswa"
+          New-Item -ItemType Directory -Force -Path "$proj/output" | Out-Null
+
+          jpackage `
+            --type app-image `
+            --name ManajemenKeuanganMahasiswa `
+            --input "$proj/dist-input" `
+            --main-jar ManajemenKeuanganMahasiswa.jar `
+            --main-class manajemenkeuangan.Main `
+            --dest "$proj/output"
+
+          # Include data folder alongside the executable
+          if (Test-Path "$proj/data") {
+            Copy-Item "$proj/data" "$proj/output/ManajemenKeuanganMahasiswa/data" -Recurse -Force
+          }
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ManajemenKeuanganMahasiswa-win64
+          path: ManajemenKeuanganMahasiswa/output/ManajemenKeuanganMahasiswa

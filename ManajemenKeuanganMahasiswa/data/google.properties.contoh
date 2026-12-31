@@ -1,0 +1,4 @@
+# Salin file ini menjadi google.properties (di folder yang sama), lalu isi.
+# Panduan: docs/LOGIN_GOOGLE.md
+client_id=YOUR_GOOGLE_CLIENT_ID
+client_secret=YOUR_GOOGLE_CLIENT_SECRET
